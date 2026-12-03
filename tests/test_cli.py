@@ -50,3 +50,23 @@ def test_unknown_application_has_cli_error(command, monkeypatch, capsys, tmp_pat
         run(monkeypatch, command, db, "999")
     assert exc.value.code == 2
     assert "application 999 does not exist" in capsys.readouterr().err
+
+
+def test_stale_plan_has_cli_error_without_changes(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
+    app_id = str(json.loads(capsys.readouterr().out)["id"])
+    run(monkeypatch, "plan", db, app_id, "--version", "1", "--action", "Original action")
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as exc:
+        run(monkeypatch, "plan", db, app_id, "--version", "1", "--action", "Stale action")
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "application changed; refresh it" in err
+    assert "Traceback" not in err
+
+    run(monkeypatch, "show", db, app_id)
+    details = json.loads(capsys.readouterr().out)
+    assert details["next_action"] == "Original action"
+    assert details["version"] == 2
