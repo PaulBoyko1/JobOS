@@ -9,7 +9,7 @@ from pathlib import Path
 
 from jobos.domain import Application, parse_stage
 from jobos.service import Dashboard, JobOS
-from jobos.store import ApplicationStore
+from jobos.store import ApplicationEvent, ApplicationStore
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -44,6 +44,14 @@ def build_parser() -> argparse.ArgumentParser:
     list_parser = commands.add_parser("list", help="list applications")
     _add_database_argument(list_parser)
     list_parser.add_argument("--stage")
+
+    show_parser = commands.add_parser("show", help="show one application with notes")
+    _add_database_argument(show_parser)
+    show_parser.add_argument("application_id", type=int)
+
+    history_parser = commands.add_parser("history", help="show an application's event history")
+    _add_database_argument(history_parser)
+    history_parser.add_argument("application_id", type=int)
 
     dashboard_parser = commands.add_parser("dashboard", help="show today’s decision queue")
     _add_database_argument(dashboard_parser)
@@ -93,6 +101,10 @@ def main() -> None:
             stage = parse_stage(args.stage) if args.stage else None
             for application in service.applications(stage=stage):
                 _print_application(application)
+        elif args.command == "show":
+            _print_application(service.application(args.application_id), include_details=True)
+        elif args.command == "history":
+            _print_history(service.history(args.application_id))
         elif args.command == "dashboard":
             _print_dashboard(service.dashboard(today=_parse_date(args.today)))
         else:  # pragma: no cover
@@ -112,24 +124,45 @@ def _parse_date(value: str) -> date:
         raise ValueError("dates must use YYYY-MM-DD") from exc
 
 
-def _print_application(application: Application) -> None:
+def _print_application(application: Application, *, include_details: bool = False) -> None:
+    payload = {
+        "id": application.id,
+        "company": application.company,
+        "role": application.role,
+        "stage": application.stage.value,
+        "priority": application.priority,
+        "applied_on": application.applied_on.isoformat() if application.applied_on else None,
+        "next_action": application.next_action,
+        "next_action_due": (
+            application.next_action_due.isoformat() if application.next_action_due else None
+        ),
+        "version": application.version,
+    }
+    if include_details:
+        payload.update(
+            source=application.source,
+            notes=application.notes,
+            created_at=application.created_at.isoformat(),
+            updated_at=application.updated_at.isoformat(),
+        )
+    print(json.dumps(payload, sort_keys=True))
+
+
+def _print_history(events: list[ApplicationEvent]) -> None:
     print(
         json.dumps(
-            {
-                "id": application.id,
-                "company": application.company,
-                "role": application.role,
-                "stage": application.stage.value,
-                "priority": application.priority,
-                "applied_on": (
-                    application.applied_on.isoformat() if application.applied_on else None
-                ),
-                "next_action": application.next_action,
-                "next_action_due": (
-                    application.next_action_due.isoformat() if application.next_action_due else None
-                ),
-                "version": application.version,
-            },
+            [
+                {
+                    "id": event.id,
+                    "application_id": event.application_id,
+                    "event_type": event.event_type,
+                    "from_stage": event.from_stage.value if event.from_stage else None,
+                    "to_stage": event.to_stage.value if event.to_stage else None,
+                    "details": event.details,
+                    "happened_at": event.happened_at.isoformat(),
+                }
+                for event in events
+            ],
             sort_keys=True,
         )
     )

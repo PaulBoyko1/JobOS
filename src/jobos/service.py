@@ -14,7 +14,7 @@ from jobos.domain import (
     validate_priority,
     validate_transition,
 )
-from jobos.store import ApplicationStore
+from jobos.store import ApplicationEvent, ApplicationStore
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,7 @@ class JobOS:
         expected_version: int,
         today: date,
     ) -> Application:
-        application = self._get_required(application_id)
+        application = self.application(application_id)
         validate_transition(application.stage, target)
         applied_on = application.applied_on
         if target is Stage.APPLIED and applied_on is None:
@@ -78,7 +78,7 @@ class JobOS:
         due: date | None,
         expected_version: int,
     ) -> Application:
-        application = self._get_required(application_id)
+        application = self.application(application_id)
         if application.stage in TERMINAL_STAGES and action is not None:
             raise ValueError("terminal applications cannot have a next action")
         cleaned_action = clean_optional(action)
@@ -123,7 +123,11 @@ class JobOS:
             next_actions=next_actions,
         )
 
-    def _get_required(self, application_id: int) -> Application:
+    def history(self, application_id: int) -> list[ApplicationEvent]:
+        self.application(application_id)
+        return self.store.events(application_id)
+
+    def application(self, application_id: int) -> Application:
         application = self.store.get(application_id)
         if application is None:
             raise KeyError(f"application {application_id} does not exist")

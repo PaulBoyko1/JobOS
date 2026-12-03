@@ -1,0 +1,52 @@
+import json
+import sys
+
+import pytest
+
+from jobos.cli import main
+
+
+def run(monkeypatch, *args):
+    monkeypatch.setattr(sys, "argv", ["jobos", *args])
+    main()
+
+
+def test_show_details_and_history(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer",
+        "--source", "Referral", "--notes", "Synthetic note")
+    created = json.loads(capsys.readouterr().out)
+    app_id = str(created["id"])
+    assert "notes" not in created
+    run(monkeypatch, "move", db, app_id, "applied", "--version", "1", "--today", "2030-01-01")
+    capsys.readouterr()
+    run(monkeypatch, "plan", db, app_id, "--version", "2", "--action", "Prepare notes",
+        "--due", "2030-01-02")
+    capsys.readouterr()
+
+    run(monkeypatch, "show", db, app_id)
+    details = json.loads(capsys.readouterr().out)
+    assert details["source"] == "Referral"
+    assert details["notes"] == "Synthetic note"
+    assert details["stage"] == "applied"
+    assert details["version"] == 3
+    assert details["created_at"] <= details["updated_at"]
+
+    run(monkeypatch, "history", db, app_id)
+    events = json.loads(capsys.readouterr().out)
+    assert [event["event_type"] for event in events] == [
+        "created",
+        "stage_changed",
+        "next_action_changed",
+    ]
+    assert (events[1]["from_stage"], events[1]["to_stage"]) == ("saved", "applied")
+    assert events[2]["details"] == {"action": "Prepare notes", "due": "2030-01-02"}
+
+
+@pytest.mark.parametrize("command", ["show", "history"])
+def test_unknown_application_has_cli_error(command, monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    with pytest.raises(SystemExit) as exc:
+        run(monkeypatch, command, db, "999")
+    assert exc.value.code == 2
+    assert "application 999 does not exist" in capsys.readouterr().err
