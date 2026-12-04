@@ -56,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     dashboard_parser = commands.add_parser("dashboard", help="show today’s decision queue")
     _add_database_argument(dashboard_parser)
     dashboard_parser.add_argument("--today", default=date.today().isoformat())
+    dashboard_parser.add_argument("--format", choices=("json", "text"), default="json")
     return parser
 
 
@@ -106,7 +107,12 @@ def main() -> None:
         elif args.command == "history":
             _print_history(service.history(args.application_id))
         elif args.command == "dashboard":
-            _print_dashboard(service.dashboard(today=_parse_date(args.today)))
+            today = _parse_date(args.today)
+            dashboard = service.dashboard(today=today)
+            if args.format == "text":
+                _print_dashboard_text(dashboard, today=today)
+            else:
+                _print_dashboard(dashboard)
         else:  # pragma: no cover
             raise RuntimeError(f"unsupported command: {args.command}")
     except (ConcurrencyError, KeyError, ValueError) as exc:
@@ -177,6 +183,28 @@ def _print_dashboard(dashboard: Dashboard) -> None:
         "next_actions": [_dashboard_item(application) for application in dashboard.next_actions],
     }
     print(json.dumps(summary, indent=2))
+
+
+def _print_dashboard_text(dashboard: Dashboard, *, today: date) -> None:
+    print(f"JobOS dashboard | {today.isoformat()}")
+    print(f"Active applications: {dashboard.active_count}")
+    sections = (
+        ("Overdue", dashboard.overdue),
+        ("Due today", dashboard.due_today),
+        ("Offers", dashboard.offers),
+        ("Next actions", dashboard.next_actions),
+    )
+    for label, applications in sections:
+        print(f"\n{label} ({len(applications)})")
+        if not applications:
+            print("  None")
+        for application in applications:
+            line = f"  #{application.id} {application.company} | {application.role}"
+            if application.next_action:
+                line += f" | {application.next_action}"
+            if application.next_action_due:
+                line += f" (due {application.next_action_due.isoformat()})"
+            print(line)
 
 
 def _dashboard_item(application: Application) -> dict[str, str | int | None]:
