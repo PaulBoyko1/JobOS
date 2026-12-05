@@ -179,6 +179,7 @@ def _print_dashboard(dashboard: Dashboard) -> None:
         "active_count": dashboard.active_count,
         "overdue": [_dashboard_item(application) for application in dashboard.overdue],
         "due_today": [_dashboard_item(application) for application in dashboard.due_today],
+        "upcoming": [_dashboard_item(application) for application in dashboard.upcoming],
         "offers": [_dashboard_item(application) for application in dashboard.offers],
         "next_actions": [_dashboard_item(application) for application in dashboard.next_actions],
     }
@@ -191,6 +192,7 @@ def _print_dashboard_text(dashboard: Dashboard, *, today: date) -> None:
     sections = (
         ("Overdue", dashboard.overdue),
         ("Due today", dashboard.due_today),
+        ("Upcoming", dashboard.upcoming),
         ("Offers", dashboard.offers),
         ("Next actions", dashboard.next_actions),
     )
