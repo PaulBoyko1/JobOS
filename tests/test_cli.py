@@ -126,3 +126,27 @@ def test_dashboard_text_preserves_queue_and_default_json(monkeypatch, capsys, tm
 
     run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "json")
     assert json.loads(capsys.readouterr().out) == default
+
+
+def test_dashboard_separates_and_orders_dated_followups(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    for due in ("2030-01-06", "2030-01-01", "2030-01-03", "2030-01-04"):
+        run(monkeypatch, "add", db, "--company", "Example Co", "--role", f"Role {due}")
+        app_id = str(json.loads(capsys.readouterr().out)["id"])
+        run(
+            monkeypatch, "plan", db, app_id, "--version", "1",
+            "--action", "Follow up", "--due", due,
+        )
+        capsys.readouterr()
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03")
+    output = json.loads(capsys.readouterr().out)
+    assert [item["next_action_due"] for item in output["overdue"]] == ["2030-01-01"]
+    assert [item["next_action_due"] for item in output["due_today"]] == ["2030-01-03"]
+    assert [item["next_action_due"] for item in output["upcoming"]] == [
+        "2030-01-04", "2030-01-06",
+    ]
+    assert len(output["next_actions"]) == 4
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "text")
+    assert "Upcoming (2)" in capsys.readouterr().out

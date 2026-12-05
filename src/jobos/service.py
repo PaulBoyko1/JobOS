@@ -22,6 +22,7 @@ class Dashboard:
     active_count: int
     overdue: tuple[Application, ...]
     due_today: tuple[Application, ...]
+    upcoming: tuple[Application, ...]
     offers: tuple[Application, ...]
     next_actions: tuple[Application, ...]
 
@@ -109,6 +110,11 @@ class JobOS:
             for application in active
             if application.next_action_due is not None and application.next_action_due == today
         )
+        upcoming = tuple(
+            application
+            for application in active
+            if application.next_action_due is not None and application.next_action_due > today
+        )
         offers = tuple(
             application for application in active if application.stage is Stage.OFFER
         )
@@ -119,6 +125,7 @@ class JobOS:
             active_count=len(active),
             overdue=overdue,
             due_today=due_today,
+            upcoming=upcoming,
             offers=offers,
             next_actions=next_actions,
         )
