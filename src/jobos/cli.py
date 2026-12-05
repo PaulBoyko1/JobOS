@@ -9,7 +9,7 @@ from pathlib import Path
 
 from jobos.domain import Application, parse_stage
 from jobos.service import Dashboard, JobOS
-from jobos.store import ApplicationEvent, ApplicationStore
+from jobos.store import ApplicationEvent, ApplicationStore, ConcurrencyError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -109,7 +109,7 @@ def main() -> None:
             _print_dashboard(service.dashboard(today=_parse_date(args.today)))
         else:  # pragma: no cover
             raise RuntimeError(f"unsupported command: {args.command}")
-    except (KeyError, ValueError) as exc:
+    except (ConcurrencyError, KeyError, ValueError) as exc:
         parser.error(str(exc))
 
 
