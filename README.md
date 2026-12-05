@@ -26,27 +26,33 @@ A job search often fails quietly: a strong opportunity is forgotten, a follow-up
 
 ## Quick start
 
+Requires Python 3.11 or later. From the repository root, create a virtual environment and install JobOS.
+
+**macOS/Linux (Bash)**
+
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -e '.[dev]'
+python -m pip install -e .
+```
 
+**Windows (PowerShell)**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+```
+
+Run this example with a fresh database. On Windows, use `.\.venv\Scripts\jobos.exe` in place of `jobos`; activation is not required.
+
+```text
 jobos init data/jobos.sqlite3
-jobos add data/jobos.sqlite3 \
-  --company "Northstar Labs" \
-  --role "Systems Engineer" \
-  --source "Referral" \
-  --priority 5
-
-jobos plan data/jobos.sqlite3 1 \
-  --action "Research the team and prepare a tailored note" \
-  --due 2026-08-12 \
-  --version 1
-
+jobos add data/jobos.sqlite3 --company "Northstar Labs" --role "Systems Engineer" --source "Referral" --priority 5
+jobos plan data/jobos.sqlite3 1 --action "Research the team and prepare a tailored note" --version 1
 jobos dashboard data/jobos.sqlite3
 ```
 
-Every mutation prints the application's current version. Pass that value back with `--version` for the next update.
+To schedule the action, add `--due` to the `plan` command with a date of your choice in `YYYY-MM-DD` format. If you reuse a database, take the application's ID and current version from the CLI output instead of assuming both are `1`.
 
 ## Workflow
 
@@ -86,6 +92,8 @@ JobOS demonstrates more than CRUD:
 JobOS stores only the information you choose to record. Keep sensitive notes in a protected location, avoid putting credentials in the database, and use the tool to support a fair, deliberate process rather than automated applicant screening.
 
 ## Development
+
+Install the dev tools with `python -m pip install -e '.[dev]'` in the virtual environment before running these checks.
 
 ```bash
 ruff check .
