@@ -25,6 +25,7 @@ class Dashboard:
     upcoming: tuple[Application, ...]
     offers: tuple[Application, ...]
     next_actions: tuple[Application, ...]
+    needs_action: tuple[Application, ...]
 
 
 class JobOS:
@@ -121,6 +122,9 @@ class JobOS:
         next_actions = tuple(
             application for application in active if application.next_action is not None
         )
+        needs_action = tuple(
+            application for application in active if application.next_action is None
+        )
         return Dashboard(
             active_count=len(active),
             overdue=overdue,
@@ -128,6 +132,7 @@ class JobOS:
             upcoming=upcoming,
             offers=offers,
             next_actions=next_actions,
+            needs_action=needs_action,
         )
 
     def history(self, application_id: int) -> list[ApplicationEvent]:

@@ -150,3 +150,23 @@ def test_dashboard_separates_and_orders_dated_followups(monkeypatch, capsys, tmp
 
     run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "text")
     assert "Upcoming (2)" in capsys.readouterr().out
+
+
+def test_dashboard_only_flags_active_applications_without_actions(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    for company in ("Needs plan", "Has undated plan", "Closed"):
+        run(monkeypatch, "add", db, "--company", company, "--role", "Engineer")
+        capsys.readouterr()
+    run(monkeypatch, "plan", db, "2", "--version", "1", "--action", "Look up the team")
+    capsys.readouterr()
+    run(monkeypatch, "move", db, "3", "withdrawn", "--version", "1")
+    capsys.readouterr()
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03")
+    output = json.loads(capsys.readouterr().out)
+    assert [item["id"] for item in output["needs_action"]] == [1]
+    assert [item["id"] for item in output["next_actions"]] == [2]
+    assert not output["upcoming"]
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "text")
+    assert "No next action (1)\n  #1 Needs plan | Engineer" in capsys.readouterr().out

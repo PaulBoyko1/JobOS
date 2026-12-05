@@ -182,6 +182,7 @@ def _print_dashboard(dashboard: Dashboard) -> None:
         "upcoming": [_dashboard_item(application) for application in dashboard.upcoming],
         "offers": [_dashboard_item(application) for application in dashboard.offers],
         "next_actions": [_dashboard_item(application) for application in dashboard.next_actions],
+        "needs_action": [_dashboard_item(application) for application in dashboard.needs_action],
     }
     print(json.dumps(summary, indent=2))
 
@@ -195,6 +196,7 @@ def _print_dashboard_text(dashboard: Dashboard, *, today: date) -> None:
         ("Upcoming", dashboard.upcoming),
         ("Offers", dashboard.offers),
         ("Next actions", dashboard.next_actions),
+        ("No next action", dashboard.needs_action),
     )
     for label, applications in sections:
         print(f"\n{label} ({len(applications)})")
