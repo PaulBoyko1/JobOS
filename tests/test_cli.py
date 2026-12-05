@@ -70,3 +70,33 @@ def test_stale_plan_has_cli_error_without_changes(monkeypatch, capsys, tmp_path)
     details = json.loads(capsys.readouterr().out)
     assert details["next_action"] == "Original action"
     assert details["version"] == 2
+
+
+def test_closing_application_clears_followup_and_keeps_history(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
+    app_id = str(json.loads(capsys.readouterr().out)["id"])
+    run(
+        monkeypatch, "plan", db, app_id, "--version", "1",
+        "--action", "Follow up", "--due", "2030-01-02",
+    )
+    capsys.readouterr()
+    run(monkeypatch, "move", db, app_id, "applied", "--version", "2", "--today", "2030-01-01")
+    assert json.loads(capsys.readouterr().out)["next_action"] == "Follow up"
+
+    run(monkeypatch, "move", db, app_id, "withdrawn", "--version", "3", "--today", "2030-01-01")
+    closed = json.loads(capsys.readouterr().out)
+    assert closed["next_action"] is None
+    assert closed["next_action_due"] is None
+    assert closed["version"] == 4
+
+    run(monkeypatch, "history", db, app_id)
+    events = json.loads(capsys.readouterr().out)
+    assert len(events) == 4
+    assert events[1]["details"] == {"action": "Follow up", "due": "2030-01-02"}
+    assert events[-1]["details"] == {"cleared_action": "Follow up", "cleared_due": "2030-01-02"}
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-02")
+    dashboard = json.loads(capsys.readouterr().out)
+    assert dashboard["active_count"] == 0
+    assert dashboard["next_actions"] == []

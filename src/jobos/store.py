@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from jobos.domain import Application, Stage
+from jobos.domain import TERMINAL_STAGES, Application, Stage
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS applications (
@@ -147,15 +147,21 @@ class ApplicationStore:
             current = self._get_required(connection, application_id)
             if current.version != expected_version:
                 raise ConcurrencyError("application changed; refresh it before changing stages")
+            closed = target in TERMINAL_STAGES
             cursor = connection.execute(
                 """
                 UPDATE applications
-                SET stage = ?, applied_on = ?, updated_at = ?, version = version + 1
+                SET stage = ?, applied_on = ?,
+                    next_action = CASE WHEN ? THEN NULL ELSE next_action END,
+                    next_action_due = CASE WHEN ? THEN NULL ELSE next_action_due END,
+                    updated_at = ?, version = version + 1
                 WHERE id = ? AND version = ?
                 """,
                 (
                     target.value,
                     _date_to_storage(applied_on),
+                    closed,
+                    closed,
                     now.isoformat(),
                     application_id,
                     expected_version,
@@ -163,13 +169,19 @@ class ApplicationStore:
             )
             if cursor.rowcount != 1:
                 raise ConcurrencyError("application changed; refresh it before changing stages")
+            details: dict[str, str] = {}
+            if closed and (current.next_action is not None or current.next_action_due is not None):
+                details = {
+                    "cleared_action": current.next_action or "",
+                    "cleared_due": _date_to_storage(current.next_action_due) or "",
+                }
             self._append_event(
                 connection,
                 application_id=application_id,
                 event_type="stage_changed",
                 from_stage=current.stage,
                 to_stage=target,
-                details={},
+                details=details,
                 happened_at=now,
             )
             return self._get_required(connection, application_id)
