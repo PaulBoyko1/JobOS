@@ -100,3 +100,29 @@ def test_closing_application_clears_followup_and_keeps_history(monkeypatch, caps
     dashboard = json.loads(capsys.readouterr().out)
     assert dashboard["active_count"] == 0
     assert dashboard["next_actions"] == []
+
+
+def test_dashboard_text_preserves_queue_and_default_json(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
+    app_id = str(json.loads(capsys.readouterr().out)["id"])
+    run(
+        monkeypatch, "plan", db, app_id, "--version", "1",
+        "--action", "Follow up", "--due", "2030-01-02",
+    )
+    capsys.readouterr()
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "text")
+    output = capsys.readouterr().out
+    assert "JobOS dashboard | 2030-01-03" in output
+    assert "Active applications: 1" in output
+    assert "Overdue (1)" in output
+    assert "Due today (0)" in output
+    assert f"#{app_id} Example Co | Engineer | Follow up (due 2030-01-02)" in output
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03")
+    default = json.loads(capsys.readouterr().out)
+    assert default["overdue"][0]["id"] == int(app_id)
+
+    run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "json")
+    assert json.loads(capsys.readouterr().out) == default
