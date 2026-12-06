@@ -219,3 +219,22 @@ def test_sample_week_review(monkeypatch, capsys, tmp_path):
     assert closed["next_action_due"] is None
     history = json.loads(call("history", ids["Closed"]))
     assert history[-1]["details"] == {"cleared_action": "Check in", "cleared_due": "2030-01-08"}
+
+
+@pytest.mark.parametrize("date_value", ["20300109", "2030-W02-3", "2030-02-30"])
+def test_invalid_cli_date_does_not_change_pending_action(
+    date_value, monkeypatch, capsys, tmp_path
+):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exc:
+        run(monkeypatch, "plan", db, "1", "--version", "1", "--action", "Follow up",
+            "--due", date_value)
+    assert exc.value.code == 2
+    assert "dates must use YYYY-MM-DD" in capsys.readouterr().err
+
+    run(monkeypatch, "show", db, "1")
+    details = json.loads(capsys.readouterr().out)
+    assert details["version"] == 1
+    assert details["next_action"] is None

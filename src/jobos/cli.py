@@ -125,9 +125,12 @@ def _add_database_argument(parser: argparse.ArgumentParser) -> None:
 
 def _parse_date(value: str) -> date:
     try:
-        return date.fromisoformat(value)
+        result = date.fromisoformat(value)
     except ValueError as exc:
         raise ValueError("dates must use YYYY-MM-DD") from exc
+    if result.isoformat() != value:
+        raise ValueError("dates must use YYYY-MM-DD")
+    return result
 
 
 def _print_application(application: Application, *, include_details: bool = False) -> None:
