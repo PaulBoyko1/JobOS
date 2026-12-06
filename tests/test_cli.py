@@ -170,3 +170,52 @@ def test_dashboard_only_flags_active_applications_without_actions(monkeypatch, c
 
     run(monkeypatch, "dashboard", db, "--today", "2030-01-03", "--format", "text")
     assert "No next action (1)\n  #1 Needs plan | Engineer" in capsys.readouterr().out
+
+
+def test_sample_week_review(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "sample.sqlite3")
+
+    def call(*args):
+        run(monkeypatch, args[0], db, *args[1:])
+        return capsys.readouterr().out
+
+    call("init")
+    roles = ("Overdue", "Today", "Upcoming", "Unplanned", "Undated", "Closed")
+    ids = {
+        role: str(json.loads(call("add", "--company", "Synthetic Co", "--role", role))["id"])
+        for role in roles
+    }
+    for role, due in (
+        ("Overdue", "2030-01-07"),
+        ("Today", "2030-01-09"),
+        ("Upcoming", "2030-01-11"),
+        ("Closed", "2030-01-08"),
+    ):
+        call("plan", ids[role], "--version", "1", "--action", "Check in", "--due", due)
+    call("plan", ids["Undated"], "--version", "1", "--action", "Research later")
+
+    monday = json.loads(call("dashboard", "--today", "2030-01-07"))
+    assert [row["role"] for row in monday["due_today"]] == ["Overdue"]
+    assert [row["role"] for row in monday["upcoming"]] == ["Closed", "Today", "Upcoming"]
+
+    call("move", ids["Closed"], "applied", "--version", "2", "--today", "2030-01-08")
+    call("move", ids["Closed"], "withdrawn", "--version", "3", "--today", "2030-01-09")
+    wednesday = json.loads(call("dashboard", "--today", "2030-01-09"))
+    assert wednesday["active_count"] == 5
+    assert [row["role"] for row in wednesday["overdue"]] == ["Overdue"]
+    assert [row["role"] for row in wednesday["due_today"]] == ["Today"]
+    assert [row["role"] for row in wednesday["upcoming"]] == ["Upcoming"]
+    assert [row["role"] for row in wednesday["needs_action"]] == ["Unplanned"]
+    assert [row["role"] for row in wednesday["next_actions"]] == [
+        "Overdue", "Today", "Upcoming", "Undated",
+    ]
+    text = call("dashboard", "--today", "2030-01-09", "--format", "text")
+    for heading in ("Overdue", "Due today", "Upcoming", "No next action"):
+        assert f"{heading} (1)" in text
+
+    closed = json.loads(call("show", ids["Closed"]))
+    assert closed["stage"] == "withdrawn"
+    assert closed["next_action"] is None
+    assert closed["next_action_due"] is None
+    history = json.loads(call("history", ids["Closed"]))
+    assert history[-1]["details"] == {"cleared_action": "Check in", "cleared_due": "2030-01-08"}
