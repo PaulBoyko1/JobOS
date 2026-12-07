@@ -238,3 +238,29 @@ def test_invalid_cli_date_does_not_change_pending_action(
     details = json.loads(capsys.readouterr().out)
     assert details["version"] == 1
     assert details["next_action"] is None
+
+
+def test_blank_due_does_not_clear_existing_schedule(monkeypatch, capsys, tmp_path):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
+    capsys.readouterr()
+    run(
+        monkeypatch, "plan", db, "1", "--version", "1",
+        "--action", "Original action", "--due", "2030-01-09",
+    )
+    original = json.loads(capsys.readouterr().out)
+
+    with pytest.raises(SystemExit) as exc:
+        run(
+            monkeypatch, "plan", db, "1", "--version", "2",
+            "--action", "Updated action", "--due", "",
+        )
+    assert exc.value.code == 2
+    assert "dates must use YYYY-MM-DD" in capsys.readouterr().err
+
+    run(monkeypatch, "show", db, "1")
+    details = json.loads(capsys.readouterr().out)
+    for field in ("next_action", "next_action_due", "version"):
+        assert details[field] == original[field]
+    run(monkeypatch, "history", db, "1")
+    assert len(json.loads(capsys.readouterr().out)) == 2

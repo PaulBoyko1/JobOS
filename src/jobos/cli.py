@@ -94,7 +94,7 @@ def main() -> None:
                 service.plan_next_action(
                     application_id=args.application_id,
                     action=args.action,
-                    due=_parse_date(args.due) if args.due else None,
+                    due=_parse_date(args.due) if args.due is not None else None,
                     expected_version=args.version,
                 )
             )
