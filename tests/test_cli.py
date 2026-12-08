@@ -46,6 +46,8 @@ def test_show_details_and_history(monkeypatch, capsys, tmp_path):
 @pytest.mark.parametrize("command", ["show", "history"])
 def test_unknown_application_has_cli_error(command, monkeypatch, capsys, tmp_path):
     db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "init", db)
+    capsys.readouterr()
     with pytest.raises(SystemExit) as exc:
         run(monkeypatch, command, db, "999")
     assert exc.value.code == 2
@@ -264,3 +266,20 @@ def test_blank_due_does_not_clear_existing_schedule(monkeypatch, capsys, tmp_pat
         assert details[field] == original[field]
     run(monkeypatch, "history", db, "1")
     assert len(json.loads(capsys.readouterr().out)) == 2
+
+
+@pytest.mark.parametrize(
+    ("command", "tail"),
+    [("dashboard", ()), ("history", ("1",)), ("list", ()), ("show", ("1",))],
+)
+def test_reading_missing_database_reports_path_without_creating_it(
+    command, tail, monkeypatch, capsys, tmp_path
+):
+    db = tmp_path / "typo" / "jobos.sqlite3"
+    with pytest.raises(SystemExit) as exc:
+        run(monkeypatch, command, str(db), *tail)
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert f"JobOS database not found: {db}" in output.err
+    assert not output.out
+    assert not db.parent.exists()
