@@ -63,13 +63,31 @@ class ApplicationEvent:
 class ApplicationStore:
     """A small local database; no account, cloud service, or scrape is required."""
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, read_only: bool = False) -> None:
         self.path = Path(path)
+        self.read_only = read_only
 
     def initialize(self) -> None:
+        if self.read_only:
+            self._verify_schema()
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as connection:
             connection.executescript(_SCHEMA)
+
+    def _verify_schema(self) -> None:
+        try:
+            with self._connection() as connection:
+                tables = {
+                    row["name"]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    )
+                }
+        except sqlite3.DatabaseError as exc:
+            raise ValueError(f"Cannot read JobOS database: {self.path}") from exc
+        if not {"applications", "application_events"} <= tables:
+            raise ValueError(f"Not an initialized JobOS database: {self.path}")
 
     def create(
         self,
@@ -238,7 +256,10 @@ class ApplicationStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path)
+        if self.read_only:
+            connection = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)
+        else:
+            connection = sqlite3.connect(self.path)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         try:

@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import sys
 
 import pytest
@@ -283,3 +284,27 @@ def test_reading_missing_database_reports_path_without_creating_it(
     assert f"JobOS database not found: {db}" in output.err
     assert not output.out
     assert not db.parent.exists()
+
+
+def test_dashboard_does_not_initialize_existing_unrelated_sqlite(monkeypatch, capsys, tmp_path):
+    db = tmp_path / "other.sqlite3"
+    with sqlite3.connect(db) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+    before = db.read_bytes()
+
+    with pytest.raises(SystemExit) as exc:
+        run(monkeypatch, "dashboard", str(db), "--today", "2030-01-09")
+    assert exc.value.code == 2
+    assert f"Not an initialized JobOS database: {db}" in capsys.readouterr().err
+    assert db.read_bytes() == before
+
+
+def test_dashboard_reads_initialized_ledger_without_modifying_it(monkeypatch, capsys, tmp_path):
+    db = tmp_path / "jobos #1 100%.sqlite3"
+    run(monkeypatch, "init", str(db))
+    capsys.readouterr()
+    before = db.read_bytes()
+
+    run(monkeypatch, "dashboard", str(db), "--today", "2030-01-09")
+    assert json.loads(capsys.readouterr().out)["active_count"] == 0
+    assert db.read_bytes() == before
