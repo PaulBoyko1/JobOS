@@ -63,12 +63,15 @@ class ApplicationEvent:
 class ApplicationStore:
     """A small local database; no account, cloud service, or scrape is required."""
 
-    def __init__(self, path: str | Path, *, read_only: bool = False) -> None:
+    def __init__(
+        self, path: str | Path, *, read_only: bool = False, require_existing: bool = False
+    ) -> None:
         self.path = Path(path)
         self.read_only = read_only
+        self._require_existing = read_only or require_existing
 
     def initialize(self) -> None:
-        if self.read_only:
+        if self._require_existing:
             self._verify_schema()
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -256,8 +259,15 @@ class ApplicationStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        if self.read_only:
-            connection = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)
+        if self._require_existing:
+            mode = "ro" if self.read_only else "rw"
+            uri = f"{self.path.resolve().as_uri()}?mode={mode}"
+            try:
+                connection = sqlite3.connect(uri, uri=True)
+            except sqlite3.OperationalError as exc:
+                if not self.path.is_file():
+                    raise ValueError(f"JobOS database not found: {self.path}") from exc
+                raise
         else:
             connection = sqlite3.connect(self.path)
         connection.row_factory = sqlite3.Row
