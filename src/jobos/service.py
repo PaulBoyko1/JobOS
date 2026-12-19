@@ -14,7 +14,7 @@ from jobos.domain import (
     validate_priority,
     validate_transition,
 )
-from jobos.store import ApplicationEvent, ApplicationStore
+from jobos.store import ApplicationEvent, ApplicationStore, ConcurrencyError
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class JobOS:
         expected_version: int,
         today: date,
     ) -> Application:
-        application = self.application(application_id)
+        application = self._application_for_update(application_id, expected_version)
         validate_transition(application.stage, target)
         applied_on = application.applied_on
         if target is Stage.APPLIED and applied_on is None:
@@ -80,7 +80,7 @@ class JobOS:
         due: date | None,
         expected_version: int,
     ) -> Application:
-        application = self.application(application_id)
+        application = self._application_for_update(application_id, expected_version)
         if application.stage in TERMINAL_STAGES and action is not None:
             raise ValueError("terminal applications cannot have a next action")
         cleaned_action = clean_optional(action)
@@ -143,4 +143,11 @@ class JobOS:
         application = self.store.get(application_id)
         if application is None:
             raise KeyError(f"application {application_id} does not exist")
+        return application
+
+    def _application_for_update(self, application_id: int, expected_version: int) -> Application:
+        application = self.application(application_id)
+        if application.version != expected_version:
+            raise ConcurrencyError("application changed; refresh it before retrying")
+        # The store still checks this version in the UPDATE in case another writer wins.
         return application
