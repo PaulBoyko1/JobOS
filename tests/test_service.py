@@ -106,3 +106,14 @@ def test_dashboard_surfaces_overdue_and_todays_actions(tmp_path) -> None:
             due=today,
             expected_version=withdrawn.version,
         )
+
+
+def test_update_store_never_recreates_a_ledger_moved_after_open(tmp_path) -> None:
+    db = tmp_path / "jobos.sqlite3"
+    JobOS(ApplicationStore(db)).add_application(company="Example Co", role="Engineer")
+    service = JobOS(ApplicationStore(db, require_existing=True))
+    db.rename(tmp_path / "archive.sqlite3")
+
+    with pytest.raises(ValueError, match="JobOS database not found"):
+        service.move(application_id=1, target=Stage.APPLIED, expected_version=1, today=date.today())
+    assert not db.exists()

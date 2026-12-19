@@ -13,7 +13,7 @@ def run(monkeypatch, *args):
 
 
 def test_show_details_and_history(monkeypatch, capsys, tmp_path):
-    db = str(tmp_path / "jobos.sqlite3")
+    db = str(tmp_path / "jobos #1 100%.sqlite3")
     run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer",
         "--source", "Referral", "--notes", "Synthetic note")
     created = json.loads(capsys.readouterr().out)
@@ -304,11 +304,18 @@ def test_blank_due_does_not_clear_existing_schedule(monkeypatch, capsys, tmp_pat
     assert len(json.loads(capsys.readouterr().out)) == 2
 
 
-@pytest.mark.parametrize(
+existing_ledger_commands = pytest.mark.parametrize(
     ("command", "tail"),
-    [("dashboard", ()), ("history", ("1",)), ("list", ()), ("show", ("1",))],
+    [
+        ("dashboard", ()), ("history", ("1",)), ("list", ()), ("show", ("1",)),
+        ("move", ("1", "applied", "--version", "1")),
+        ("plan", ("1", "--action", "Follow up", "--version", "1")),
+    ],
 )
-def test_reading_missing_database_reports_path_without_creating_it(
+
+
+@existing_ledger_commands
+def test_missing_database_reports_path_without_creating_it(
     command, tail, monkeypatch, capsys, tmp_path
 ):
     db = tmp_path / "typo" / "jobos.sqlite3"
@@ -321,14 +328,15 @@ def test_reading_missing_database_reports_path_without_creating_it(
     assert not db.parent.exists()
 
 
-def test_dashboard_does_not_initialize_existing_unrelated_sqlite(monkeypatch, capsys, tmp_path):
+@existing_ledger_commands
+def test_unrelated_database_is_not_modified(command, tail, monkeypatch, capsys, tmp_path):
     db = tmp_path / "other.sqlite3"
     with sqlite3.connect(db) as connection:
         connection.execute("CREATE TABLE unrelated (value TEXT)")
     before = db.read_bytes()
 
     with pytest.raises(SystemExit) as exc:
-        run(monkeypatch, "dashboard", str(db), "--today", "2030-01-09")
+        run(monkeypatch, command, str(db), *tail)
     assert exc.value.code == 2
     assert f"Not an initialized JobOS database: {db}" in capsys.readouterr().err
     assert db.read_bytes() == before

@@ -54,6 +54,8 @@ jobos dashboard data/jobos.sqlite3
 
 To schedule the action, add `--due` to the `plan` command with a date of your choice in `YYYY-MM-DD` format. If you reuse a database, take the application's ID and current version from the CLI output instead of assuming both are `1`.
 
+Only `init` and `add` can create a ledger. `move`, `plan`, and the read commands require an existing JobOS ledger; they won’t create one at a mistyped path.
+
 ## Workflow
 
 ```text

@@ -70,10 +70,10 @@ def main() -> None:
             return
 
         read_only = args.command in {"dashboard", "history", "list", "show"}
-        if read_only and not args.database.is_file():
-            raise ValueError(f"JobOS database not found: {args.database}")
-
-        service = JobOS(ApplicationStore(args.database, read_only=read_only))
+        store = ApplicationStore(
+            args.database, read_only=read_only, require_existing=args.command != "add"
+        )
+        service = JobOS(store)
         if args.command == "add":
             _print_application(
                 service.add_application(
