@@ -75,6 +75,41 @@ def test_stale_plan_has_cli_error_without_changes(monkeypatch, capsys, tmp_path)
     assert details["version"] == 2
 
 
+@pytest.mark.parametrize(
+    ("command", "args", "current_error"),
+    [
+        ("move", ("withdrawn",), "cannot move an application from withdrawn to withdrawn"),
+        ("plan", ("--action", "Follow up"), "terminal applications cannot have a next action"),
+    ],
+)
+def test_stale_update_precedes_current_stage_rules(
+    command, args, current_error, monkeypatch, capsys, tmp_path,
+):
+    db = str(tmp_path / "jobos.sqlite3")
+    run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
+    created = json.loads(capsys.readouterr().out)
+    app_id, original_version = str(created["id"]), str(created["version"])
+    run(monkeypatch, "move", db, app_id, "withdrawn", "--version", original_version)
+    closed = json.loads(capsys.readouterr().out)
+
+    for version, error in (
+        (original_version, "application changed; refresh it"),
+        (str(closed["version"]), current_error),
+    ):
+        with pytest.raises(SystemExit) as exc:
+            run(monkeypatch, command, db, app_id, *args, "--version", version)
+        assert exc.value.code == 2
+        assert error in capsys.readouterr().err
+
+    run(monkeypatch, "show", db, app_id)
+    after = json.loads(capsys.readouterr().out)
+    assert (after["stage"], after["version"], after["next_action"]) == ("withdrawn", 2, None)
+    run(monkeypatch, "history", db, app_id)
+    assert [e["event_type"] for e in json.loads(capsys.readouterr().out)] == [
+        "created", "stage_changed",
+    ]
+
+
 def test_closing_application_clears_followup_and_keeps_history(monkeypatch, capsys, tmp_path):
     db = str(tmp_path / "jobos.sqlite3")
     run(monkeypatch, "add", db, "--company", "Example Co", "--role", "Engineer")
